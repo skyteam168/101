@@ -307,7 +307,15 @@ export class DeliveryOrderService {
     const lines: Line[] = [];
     for (const it of dto.items) {
       const dish = dishMap.get(it.dishId)!;
-      const unitPrice = dish.takeawayPrice ?? dish.price;
+      // 规格加价必须计入单价（与堂食/预约一致）；仅存 snapshot 不算钱会导致结算页对、下单后少算
+      let extra = 0n;
+      if (Array.isArray(it.optionsSnapshot)) {
+        for (const opt of it.optionsSnapshot as Array<{ extraPrice?: number }>) {
+          const n = Number(opt?.extraPrice ?? 0);
+          if (Number.isFinite(n) && n > 0) extra += BigInt(Math.round(n));
+        }
+      }
+      const unitPrice = (dish.takeawayPrice ?? dish.price) + extra;
       const amount = unitPrice * BigInt(it.qty);
       lines.push({
         dishId: dish.id,
