@@ -43,7 +43,7 @@ const form = reactive({
   announceLang: 'zh' as 'zh' | 'vi',
   qrOrderNeedConfirm: false,
   qrAutoOpen: true,
-  qrRequirePin: true,
+  qrRequirePin: false,
   printSplitItem: false,
   deliveryRadiusKm: 5,
   minOrderAmount: 0,

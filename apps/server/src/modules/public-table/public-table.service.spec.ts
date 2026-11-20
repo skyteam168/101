@@ -8,7 +8,14 @@ describe('PublicTableService peek / join', () => {
     tableSession: { create: jest.fn() },
     $transaction: jest.fn(),
   };
-  const redis = { get: jest.fn(), set: jest.fn() };
+  const redis = {
+    get: jest.fn(),
+    set: jest.fn(),
+    sadd: jest.fn(),
+    scard: jest.fn(),
+    incr: jest.fn(),
+    del: jest.fn(),
+  };
   const jwt = { signAsync: jest.fn() };
   const config = { get: jest.fn().mockReturnValue('test-secret') };
   const events = { emit: jest.fn() };
@@ -29,6 +36,10 @@ describe('PublicTableService peek / join', () => {
       inventory as never,
     );
     redis.get.mockResolvedValue(null);
+    redis.scard.mockResolvedValue(0);
+    redis.sadd.mockResolvedValue(undefined);
+    redis.incr.mockResolvedValue(1);
+    redis.del.mockResolvedValue(undefined);
     jwt.signAsync.mockResolvedValue('guest.jwt.token');
   });
 
@@ -57,7 +68,29 @@ describe('PublicTableService peek / join', () => {
       storeId: '1',
       needPin: false,
       hasSession: false,
+      peerGuestCount: 0,
     });
+  });
+
+  it('join dining without pin when qrRequirePin=false', async () => {
+    prisma.table.findUnique.mockResolvedValue({
+      id: 3n,
+      code: 'A01',
+      status: TableStatus.dining,
+      storeId: 1n,
+      currentSessionId: 10n,
+      store: { qrAutoOpen: true, qrRequirePin: false },
+      currentSession: {
+        id: 10n,
+        pin: '4321',
+        sessionToken: 's',
+        status: SessionStatus.open,
+      },
+    });
+    const r = await service.join('tok', { nickname: '客2' });
+    expect(r.guestToken).toBe('guest.jwt.token');
+    expect(r.pin).toBeNull();
+    expect(redis.sadd).toHaveBeenCalled();
   });
 
   it('peek throws TABLE_NOT_FOUND', async () => {

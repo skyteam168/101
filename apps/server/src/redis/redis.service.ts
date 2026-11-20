@@ -45,6 +45,18 @@ export class RedisService implements OnModuleDestroy {
     await this.client.del(...keys);
   }
 
+  /** 集合添加成员；可选刷新 TTL */
+  async sadd(key: string, member: string, ttlSeconds?: number): Promise<void> {
+    await this.client.sadd(key, member);
+    if (ttlSeconds && ttlSeconds > 0) {
+      await this.client.expire(key, ttlSeconds);
+    }
+  }
+
+  async scard(key: string): Promise<number> {
+    return this.client.scard(key);
+  }
+
   /** SET key NX EX — 成功返回 true */
   async setNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
     const r = await this.client.set(key, value, 'EX', ttlSeconds, 'NX');

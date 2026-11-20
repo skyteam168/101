@@ -6,7 +6,6 @@ import {
   ArrayMinSize,
   IsArray,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -16,11 +15,11 @@ import {
 } from 'class-validator';
 
 export class JoinTableDto {
-  @ApiProperty({ example: '小明' })
+  @ApiPropertyOptional({ example: '小明', description: '可空，空则服务端填 Guest' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(32)
-  nickname!: string;
+  nickname?: string;
 
   @ApiPropertyOptional({ description: '4 位 PIN（门店开启时必填）' })
   @IsOptional()

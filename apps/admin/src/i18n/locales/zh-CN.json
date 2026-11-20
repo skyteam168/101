@@ -182,7 +182,7 @@
     "phone": "电话",
     "qr": "扫码点餐",
     "qrAutoOpen": "空闲自动开台",
-    "qrRequirePin": "加入需 PIN",
+    "qrRequirePin": "加入需 PIN（高级，默认关）",
     "qrNeedConfirm": "扫码下单需确认",
     "print": "打印",
     "printSplitItem": "厨房单一菜一切",

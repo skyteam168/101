@@ -51,6 +51,10 @@ export class PublicTableService {
     return `cart:${sessionId}`;
   }
 
+  private guestsKey(sessionId: string) {
+    return `session:guests:${sessionId}`;
+  }
+
   private lockKey(sessionId: string) {
     return `lock:order-submit:${sessionId}`;
   }
@@ -63,6 +67,14 @@ export class PublicTableService {
     return String(randomInt(0, 10000)).padStart(4, '0');
   }
 
+  private async countActiveGuests(sessionId: string): Promise<number> {
+    const n = await this.redis.scard(this.guestsKey(sessionId));
+    if (n > 0) return n;
+    // 兜底：从购物车去重 guestId（Redis 集合丢失时仍能提示）
+    const cart = await this.getCart(sessionId);
+    return new Set(cart.map((c) => c.guestId).filter(Boolean)).size;
+  }
+
   async peek(qrToken: string) {
     const table = await this.prisma.table.findUnique({
       where: { qrToken },
@@ -73,6 +85,11 @@ export class PublicTableService {
       },
     });
     if (!table) throw new BusinessError('TABLE_NOT_FOUND');
+    const sessionId = table.currentSessionId?.toString();
+    const peerGuestCount =
+      table.status === TableStatus.dining && sessionId
+        ? await this.countActiveGuests(sessionId)
+        : 0;
     return {
       tableId: table.id.toString(),
       code: table.code,
@@ -87,6 +104,8 @@ export class PublicTableService {
       qrRequirePin: table.store.qrRequirePin,
       needPin: table.status === TableStatus.dining && table.store.qrRequirePin,
       hasSession: !!table.currentSessionId,
+      /** 当前会话已入席人数（含购物车/Redis 集合） */
+      peerGuestCount,
     };
   }
 
@@ -156,13 +175,17 @@ export class PublicTableService {
       }
     }
 
+    const nickname = (dto.nickname || '').trim() || 'Guest';
     const guestId = randomUUID();
+    const sid = sessionId!.toString();
+    await this.redis.sadd(this.guestsKey(sid), guestId, 24 * 3600);
+
     const guestToken = await this.jwt.signAsync(
       {
         typ: 'guest',
         sub: guestId,
-        nickname: dto.nickname,
-        sessionId: sessionId!.toString(),
+        nickname,
+        sessionId: sid,
         tableId: table.id.toString(),
         storeId: table.storeId.toString(),
       },
@@ -172,18 +195,20 @@ export class PublicTableService {
       },
     );
 
-    const cart = await this.getCart(sessionId!.toString());
+    const cart = await this.getCart(sid);
     return {
       guestToken,
       guestId,
-      nickname: dto.nickname,
+      nickname,
       tableId: table.id.toString(),
       tableCode: table.code,
       storeId: table.storeId.toString(),
-      sessionId: sessionId!.toString(),
-      pin: session!.pin,
+      sessionId: sid,
+      /** 仅门店开启 PIN 时下发，避免无谓展示 */
+      pin: table.store.qrRequirePin ? session!.pin : null,
       sessionToken: session!.sessionToken,
       cart,
+      peerGuestCount: await this.countActiveGuests(sid),
     };
   }
 

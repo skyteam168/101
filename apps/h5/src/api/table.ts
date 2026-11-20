@@ -14,6 +14,8 @@ export type TablePeek = {
   qrRequirePin: boolean;
   needPin: boolean;
   hasSession: boolean;
+  /** 当前会话已入席人数 */
+  peerGuestCount?: number;
 };
 
 export type CartLine = {
@@ -70,9 +72,10 @@ export type JoinResult = {
   tableCode: string;
   storeId: string;
   sessionId: string;
-  pin: string;
+  pin: string | null;
   sessionToken: string;
   cart: CartLine[];
+  peerGuestCount?: number;
 };
 
 export type MenuCategory = {
@@ -106,7 +109,7 @@ export const peekTableApi = (qrToken: string) => apiGet<TablePeek>(`/public/tabl
 
 export const joinTableApi = (
   qrToken: string,
-  body: { nickname: string; pin?: string; guestCount?: number },
+  body: { nickname?: string; pin?: string; guestCount?: number },
 ) => apiPost<JoinResult>(`/public/table/${qrToken}/join`, body);
 
 export const sessionStateApi = () =>

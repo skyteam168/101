@@ -97,7 +97,7 @@
     "phone": "Điện thoại",
     "qr": "Gọi món QR",
     "qrAutoOpen": "Tự mở bàn trống",
-    "qrRequirePin": "Cần PIN khi vào",
+    "qrRequirePin": "Cần PIN khi vào (tùy chọn, mặc định tắt)",
     "qrNeedConfirm": "Đơn QR cần xác nhận",
     "print": "In ấn",
     "printSplitItem": "In từng món riêng",

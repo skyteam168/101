@@ -8,7 +8,7 @@ export type GuestMeta = {
   tableId: string;
   tableCode: string;
   storeId: string;
-  pin: string;
+  pin?: string | null;
   guestId: string;
 };
 

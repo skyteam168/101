@@ -384,7 +384,8 @@ model Store {
   bankTransferQr      String?  @map("bank_transfer_qr") @db.VarChar(512)
   qrOrderNeedConfirm  Boolean  @default(false) @map("qr_order_need_confirm")
   qrAutoOpen          Boolean  @default(true) @map("qr_auto_open")
-  qrRequirePin        Boolean  @default(true) @map("qr_require_pin")
+  /** 同桌再扫是否要求 PIN；默认关闭（扫码即入同桌） */
+  qrRequirePin        Boolean  @default(false) @map("qr_require_pin")
   businessDayCutHour  Int      @default(4) @map("business_day_cut_hour")
   announceLang        UserLang @default(zh) @map("announce_lang")
   /** 各类语音播报开关 */

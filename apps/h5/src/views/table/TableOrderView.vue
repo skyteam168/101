@@ -174,29 +174,65 @@ async function loadPeek() {
   syncDocTitle();
 }
 
+async function enterMenu(m: GuestMeta, cartLines?: CartLine[]) {
+  meta.value = m;
+  if (cartLines) cart.value = cartLines;
+  phase.value = 'menu';
+  await loadMenu();
+  await refreshState();
+  connectSocket();
+}
+
+/** 本机有会话则恢复；失效且无需 PIN 时用旧昵称静默重入同桌 */
 async function tryRestore() {
   const existing = getGuestMeta();
   const token = getGuestToken();
-  if (existing && token && existing.qrToken === qrToken.value) {
-    meta.value = existing;
-    phase.value = 'menu';
+  if (!existing || !token || existing.qrToken !== qrToken.value) return false;
+
+  meta.value = existing;
+  phase.value = 'menu';
+  try {
     await Promise.all([loadMenu(), refreshState()]);
     connectSocket();
     return true;
+  } catch (err) {
+    if (!isSessionEndedError(err) && peek.value && !peek.value.needPin) {
+      // token 失效但桌台仍开着：静默重新 join
+      try {
+        const res = await joinTableApi(qrToken.value, {
+          nickname: existing.nickname || undefined,
+        });
+        const m: GuestMeta = {
+          qrToken: qrToken.value,
+          nickname: res.nickname,
+          sessionId: res.sessionId,
+          tableId: res.tableId,
+          tableCode: res.tableCode,
+          storeId: res.storeId,
+          pin: res.pin,
+          guestId: res.guestId,
+        };
+        setGuestSession(res.guestToken, m);
+        await enterMenu(m, res.cart);
+        return true;
+      } catch {
+        /* fall through */
+      }
+    }
+    clearGuestSession();
+    meta.value = null;
+    cart.value = [];
+    order.value = null;
+    return false;
   }
-  return false;
 }
 
 async function doJoin() {
-  if (!joinForm.nickname.trim()) {
-    showToast(t('join.nickname'));
-    return;
-  }
   joining.value = true;
   try {
     const res = await joinTableApi(qrToken.value, {
-      nickname: joinForm.nickname.trim(),
-      pin: joinForm.pin || undefined,
+      nickname: joinForm.nickname.trim() || undefined,
+      pin: peek.value?.needPin ? joinForm.pin || undefined : undefined,
       guestCount: 2,
     });
     const m: GuestMeta = {
@@ -210,12 +246,7 @@ async function doJoin() {
       guestId: res.guestId,
     };
     setGuestSession(res.guestToken, m);
-    meta.value = m;
-    cart.value = res.cart;
-    phase.value = 'menu';
-    await loadMenu();
-    await refreshState();
-    connectSocket();
+    await enterMenu(m, res.cart);
   } finally {
     joining.value = false;
   }
@@ -558,10 +589,25 @@ watch(locale, () => syncDocTitle());
 
     <div v-else-if="phase === 'join'" class="join pad">
       <h2>{{ t('join.welcome') }}</h2>
-      <p v-if="peek">{{ loc === 'vi' ? peek.storeNameVi : peek.storeNameZh }} · {{ peek.code }}</p>
+      <p v-if="peek" class="store-line">
+        {{ loc === 'vi' ? peek.storeNameVi : peek.storeNameZh }}
+      </p>
+      <div v-if="peek" class="table-confirm">
+        <div class="table-code">{{ t('join.table', { code: peek.code }) }}</div>
+        <p v-if="peek.status === 'dining' && (peek.peerGuestCount || 0) > 0" class="peers">
+          {{ t('join.peersOnline', { n: peek.peerGuestCount }) }}
+        </p>
+        <p v-else-if="peek.status === 'dining'" class="peers">{{ t('join.tableDining') }}</p>
+        <p v-else-if="peek.status === 'idle'" class="peers">{{ t('join.tableIdle') }}</p>
+        <p class="confirm-hint">{{ t('join.confirmHint') }}</p>
+      </div>
       <p v-if="peek?.status === 'cleaning'" class="warn">{{ t('join.cleaning') }}</p>
       <template v-else>
-        <van-field v-model="joinForm.nickname" :label="t('join.nickname')" :placeholder="t('join.nicknamePlaceholder')" />
+        <van-field
+          v-model="joinForm.nickname"
+          :label="t('join.nickname')"
+          :placeholder="t('join.nicknamePlaceholder')"
+        />
         <p v-if="peek?.needPin" class="pin-hint">{{ t('join.pinHint') }}</p>
         <van-field
           v-if="peek?.needPin"
@@ -572,9 +618,10 @@ watch(locale, () => syncDocTitle());
           :placeholder="t('join.pinPlaceholder')"
         />
         <div class="pad">
-          <van-button type="primary" block :loading="joining" @click="doJoin">{{ t('join.enter') }}</van-button>
+          <van-button type="primary" block :loading="joining" @click="doJoin">
+            {{ peek?.status === 'dining' ? t('join.enterExisting') : t('join.enter') }}
+          </van-button>
         </div>
-        <p v-if="meta?.pin || peek?.hasSession" class="hint">PIN: {{ meta?.pin }}</p>
       </template>
     </div>
 
@@ -582,7 +629,7 @@ watch(locale, () => syncDocTitle());
       <div class="actions">
         <van-button size="small" :loading="calling" @click="callWaiter">{{ t('menu.callWaiter') }}</van-button>
         <van-button size="small" type="warning" :loading="calling" @click="requestBill">{{ t('menu.requestBill') }}</van-button>
-        <span class="pin">PIN {{ meta?.pin }}</span>
+        <span class="table-badge">{{ meta?.tableCode }}</span>
       </div>
 
       <van-tabs v-model:active="tab" sticky offset-top="46">
@@ -754,6 +801,32 @@ watch(locale, () => syncDocTitle());
 .page { min-height: 100vh; padding-bottom: 72px; }
 .pad { padding: 12px 16px; }
 .join h2 { margin: 8px 0; }
+.store-line {
+  color: #666;
+  margin: 0 0 12px;
+}
+.table-confirm {
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.table-code {
+  font-size: 22px;
+  font-weight: 700;
+  color: #d46b08;
+}
+.peers {
+  margin: 6px 0 0;
+  color: #8c8c8c;
+  font-size: 13px;
+}
+.confirm-hint {
+  margin: 8px 0 0;
+  color: #ad6800;
+  font-size: 13px;
+}
 .warn { color: #e6a23c; }
 .pin-hint {
   margin: 8px 0 4px;
@@ -774,7 +847,12 @@ watch(locale, () => syncDocTitle());
   background: #fff;
   border-bottom: 1px solid #eee;
 }
-.pin { margin-left: auto; color: #666; font-size: 12px; }
+.table-badge {
+  margin-left: auto;
+  color: #d46b08;
+  font-size: 13px;
+  font-weight: 600;
+}
 .menu-layout { display: flex; height: 60vh; min-height: 320px; overflow: hidden; }
 .dish-list {
   flex: 1;

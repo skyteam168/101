@@ -650,7 +650,7 @@ async function main() {
       nameVi: 'Nhà hàng May Mắn',
       qrOrderNeedConfirm: true,
       qrAutoOpen: true,
-      qrRequirePin: true,
+      qrRequirePin: false,
       deliveryRadiusKm: 5,
       deliveryFeeRules: [
         { maxKm: 2, fee: 15000 },
@@ -714,7 +714,7 @@ async function main() {
       lng: 106.6272538,
       qrOrderNeedConfirm: true,
       qrAutoOpen: true,
-      qrRequirePin: true,
+      qrRequirePin: false,
       homeBanners: [
         {
           image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800',
